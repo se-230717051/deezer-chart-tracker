@@ -5,3 +5,5 @@ venv/
 .venv/
 data/raw/
 data/*.db
+env/
+*.db
