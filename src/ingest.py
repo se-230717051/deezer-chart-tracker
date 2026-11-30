@@ -1,8 +1,11 @@
 """Downloads Deezer and MusicBrainz data and saves it, unchanged, in data/raw/.
 
 Run from the repository root:  python src/ingest.py
+Exit code: 0 = every request worked, 1 = something failed (or no chart data was saved).
+A MusicBrainz "not found" (HTTP 404) is normal and does not count as a failure.
 """
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,15 +18,16 @@ load_dotenv()  # reads the .env file if there is one
 # --- settings (from environment variables) ---
 CONTACT = os.environ.get("MUSICBRAINZ_CONTACT")
 MAX_ITEMS = int(os.environ.get("MAX_ITEMS", "100"))  # max tracks/artists/albums/ISRCs per run
-RAW_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
+RAW_DIR = Path(os.environ.get("RAW_DIR") or Path(__file__).resolve().parent.parent / "data" / "raw")
 
 TIMEOUT = 30      # seconds to wait for one request
 MAX_TRIES = 5     # how many times we try one URL
 DEEZER = "https://api.deezer.com"
 MUSICBRAINZ = "https://musicbrainz.org/ws/2"
 
-saved = {}      # source name -> number of files saved
-problems = []   # messages about everything that went wrong
+saved = {}       # source name -> number of files saved
+failures = []    # everything that went wrong (makes the exit code non-zero)
+not_found = []   # HTTP 404: the source does not know this item (expected for MusicBrainz)
 
 
 def get(url, pause):
@@ -42,12 +46,12 @@ def get(url, pause):
                 # wrong key / no permission: retrying is pointless
                 raise SystemExit(f"STOPPED: authentication error {code} for {url}")
             if code == 404:
-                problems.append(f"not found: {url}")
+                not_found.append(url)
                 return None
             if code == 200 and not is_quota_error(response):
                 return response
             if code != 200 and code != 429 and code < 500:
-                problems.append(f"HTTP {code}: {url}")
+                failures.append(f"HTTP {code}: {url}")
                 return None
             # otherwise: 429, 5xx or quota error -> wait and try again
 
@@ -55,7 +59,7 @@ def get(url, pause):
         print(f"  problem with {url}, trying again in {wait}s ({attempt}/{MAX_TRIES})")
         time.sleep(wait)
 
-    problems.append(f"gave up after {MAX_TRIES} tries: {url}")
+    failures.append(f"gave up after {MAX_TRIES} tries: {url}")
     return None
 
 
@@ -77,10 +81,10 @@ def download(source, name, url, pause=0.2):
     try:
         body = response.json()
     except ValueError:
-        problems.append(f"not JSON: {url}")
+        failures.append(f"not JSON: {url}")
         return None
     if not body or (isinstance(body, dict) and "error" in body):
-        problems.append(f"empty or error answer: {url}")
+        failures.append(f"empty or error answer: {url}")
         return None
 
     # save the raw bytes; "xb" refuses to overwrite an existing file
@@ -95,7 +99,8 @@ def download(source, name, url, pause=0.2):
 
 def main():
     if not CONTACT:
-        raise SystemExit("Set MUSICBRAINZ_CONTACT first (see .env.example).")
+        print("Set MUSICBRAINZ_CONTACT first (see .env.example).", file=sys.stderr)
+        return 1
     print("Run started. Saving to", RAW_DIR)
 
     # 1. genre list -> one chart per genre (0 = global chart)
@@ -113,7 +118,7 @@ def main():
             if body is None:
                 break
             if not body.get("data"):
-                problems.append(f"chart {genre_id} page {page + 1} has no tracks")
+                failures.append(f"chart {genre_id} page {page + 1} has no tracks")
                 break
             for track in body["data"]:
                 artist = track.get("artist") or {}
@@ -146,16 +151,21 @@ def main():
     print("\n===== RUN SUMMARY =====")
     for source, count in saved.items():
         print(f"{source}: {count} files saved")
-    print(f"Problems: {len(problems)}")
-    for message in problems[:10]:
+    print(f"Not found (HTTP 404, expected for MusicBrainz): {len(not_found)}")
+    print(f"Failures: {len(failures)}")
+    for message in failures[:10]:
         print("  -", message)
-    if len(problems) > 10:
-        print(f"  ... and {len(problems) - 10} more")
+    if len(failures) > 10:
+        print(f"  ... and {len(failures) - 10} more")
     if saved.get("deezer_chart", 0) == 0:
         print("RESULT: FAILED (no chart data saved)")
-    else:
-        print("RESULT: finished" + (" with problems" if problems else " OK"))
+        return 1
+    if failures:
+        print("RESULT: FAILED (see failures above)")
+        return 1
+    print("RESULT: finished OK")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

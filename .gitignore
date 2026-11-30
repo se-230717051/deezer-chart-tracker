@@ -5,5 +5,8 @@ venv/
 .venv/
 data/raw/
 data/*.db
+data/pipeline_log.db
+data/pipeline.lock
+logs/
 env/
 *.db

@@ -16,8 +16,7 @@ ALL_QUERIES = {**db.TABLE_QUERIES, **clean.CLEAN_QUERIES}   # every table: M2 + 
 
 def connect_ro(path=None):
     """Open the database READ-ONLY: an accidental write raises an error."""
-    path = Path(path or db.DB_PATH).resolve()
-    return sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+    return db.connect_ro(path)
 
 
 def fingerprint(con):

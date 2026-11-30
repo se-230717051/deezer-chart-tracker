@@ -1,0 +1,11 @@
+# The schedule of the pipeline, installed with:  crontab -e   (check with: crontab -l)
+# Machine: Hasan Alparslan's laptop (Linux). cron uses the machine's time zone (UTC+3), the run log uses UTC.
+# 07:07 local = 04:07 UTC. The source (Deezer charts) updates once a day, so the pipeline runs once a day.
+# Before the first run:  mkdir -p logs
+#
+# m h dom mon dow command
+7 7 * * * cd /home/kratos/deezer-chart-tracker && env/bin/python src/run_pipeline.py >> logs/pipeline.log 2>&1
+# monitor.py runs separately, an hour after the pipeline and again in the evening (a "dead man's switch"):
+# if the pipeline's own schedule broke, these lines still run and raise the ALARM.
+7 8 * * * cd /home/kratos/deezer-chart-tracker && env/bin/python src/monitor.py >> logs/monitor.log 2>&1
+7 20 * * * cd /home/kratos/deezer-chart-tracker && env/bin/python src/monitor.py >> logs/monitor.log 2>&1

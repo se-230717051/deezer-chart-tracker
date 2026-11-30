@@ -54,7 +54,7 @@ def constraint_checks(tmp):
     copy = tmp / "copy.db"
     if db.DB_PATH.exists():
         shutil.copyfile(db.DB_PATH, copy)
-    con = db.connect(copy)
+    con = db.connect(copy, create=True)
     db.create_schema(con)
     genre_key, artist_key, track_key = add_test_rows(con)
 
@@ -74,7 +74,7 @@ def constraint_checks(tmp):
 
 
 def idempotence_check(tmp):
-    con = db.connect(tmp / "idem.db")
+    con = db.connect(tmp / "idem.db", create=True)
     db.create_schema(con)
     load.load_all(con)
     first = db.snapshot(con)
@@ -94,7 +94,7 @@ def atomicity_check(tmp):
     (raw_copy / "deezer_chart").mkdir(parents=True, exist_ok=True)
     (raw_copy / "deezer_chart" / "29990101T000000Z_genre0_p1.json").write_text("{ broken json")
 
-    con = db.connect(tmp / "atomic.db")
+    con = db.connect(tmp / "atomic.db", create=True)
     db.create_schema(con)
     before = db.row_counts(con)
     failed = False

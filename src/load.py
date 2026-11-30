@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -29,19 +30,19 @@ UPSERT_GENRE = """
 INSERT INTO genre (deezer_id, name, retrieved_at) VALUES (?, ?, ?)
 ON CONFLICT (deezer_id) DO UPDATE SET
     name = excluded.name, retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= genre.retrieved_at
+WHERE excluded.retrieved_at > genre.retrieved_at
 """
 UPSERT_ARTIST = """
 INSERT INTO artist (deezer_id, name, retrieved_at) VALUES (?, ?, ?)
 ON CONFLICT (deezer_id) DO UPDATE SET
     name = excluded.name, retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= artist.retrieved_at
+WHERE excluded.retrieved_at > artist.retrieved_at
 """
 UPSERT_ALBUM = """
 INSERT INTO album (deezer_id, title, retrieved_at) VALUES (?, ?, ?)
 ON CONFLICT (deezer_id) DO UPDATE SET
     title = excluded.title, retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= album.retrieved_at
+WHERE excluded.retrieved_at > album.retrieved_at
 """
 UPSERT_TRACK = """
 INSERT INTO track (deezer_id, title, duration, explicit, artist_key, album_key, retrieved_at)
@@ -50,7 +51,7 @@ ON CONFLICT (deezer_id) DO UPDATE SET
     title = excluded.title, duration = excluded.duration, explicit = excluded.explicit,
     artist_key = excluded.artist_key, album_key = excluded.album_key,
     retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= track.retrieved_at
+WHERE excluded.retrieved_at > track.retrieved_at
 """
 UPSERT_CHART_ENTRY = """
 INSERT INTO chart_entry (genre_key, snapshot_date, position, track_key, rank, retrieved_at)
@@ -58,27 +59,27 @@ VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (genre_key, snapshot_date, position) DO UPDATE SET
     track_key = excluded.track_key, rank = excluded.rank,
     retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= chart_entry.retrieved_at
+WHERE excluded.retrieved_at > chart_entry.retrieved_at
 """
 UPSERT_TRACK_DETAIL = """
 INSERT INTO track_detail (track_key, isrc, release_date, retrieved_at) VALUES (?, ?, ?, ?)
 ON CONFLICT (track_key) DO UPDATE SET
     isrc = excluded.isrc, release_date = excluded.release_date,
     retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= track_detail.retrieved_at
+WHERE excluded.retrieved_at > track_detail.retrieved_at
 """
 UPSERT_ALBUM_DETAIL = """
 INSERT INTO album_detail (album_key, release_date, nb_tracks, retrieved_at) VALUES (?, ?, ?, ?)
 ON CONFLICT (album_key) DO UPDATE SET
     release_date = excluded.release_date, nb_tracks = excluded.nb_tracks,
     retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= album_detail.retrieved_at
+WHERE excluded.retrieved_at > album_detail.retrieved_at
 """
 UPSERT_ARTIST_FANS = """
 INSERT INTO artist_fans (artist_key, snapshot_date, nb_fan, retrieved_at) VALUES (?, ?, ?, ?)
 ON CONFLICT (artist_key, snapshot_date) DO UPDATE SET
     nb_fan = excluded.nb_fan, retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= artist_fans.retrieved_at
+WHERE excluded.retrieved_at > artist_fans.retrieved_at
 """
 UPSERT_RECORDING = """
 INSERT INTO recording (mbid, title, length_ms, first_release_date, retrieved_at)
@@ -86,12 +87,12 @@ VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (mbid) DO UPDATE SET
     title = excluded.title, length_ms = excluded.length_ms,
     first_release_date = excluded.first_release_date, retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= recording.retrieved_at
+WHERE excluded.retrieved_at > recording.retrieved_at
 """
 UPSERT_TRACK_RECORDING = """
 INSERT INTO track_recording (track_key, recording_key, retrieved_at) VALUES (?, ?, ?)
 ON CONFLICT (track_key, recording_key) DO UPDATE SET retrieved_at = excluded.retrieved_at
-WHERE excluded.retrieved_at >= track_recording.retrieved_at
+WHERE excluded.retrieved_at > track_recording.retrieved_at
 """
 INSERT_QUARANTINE = """
 INSERT INTO quarantine (source, file_name, record_ref, reason, raw_record, retrieved_at)
@@ -308,7 +309,8 @@ def load_all(con, raw_dir=None):
 
 
 def main():
-    con = db.connect()
+    started = time.monotonic()
+    con = db.connect(create=True)   # the loader builds the database, so it may create it
     db.create_schema(con)
     before = db.row_counts(con)
     try:
@@ -329,6 +331,7 @@ def main():
     print("values cleaned: %d (invalid values -> NULL)" % stats["cleaned"])
     print("quarantined: %d records" % stats["quarantined"])
     print("foreign_key_check: OK")
+    print("load time: %.1f s" % (time.monotonic() - started))
     print("STATUS: COMPLETE")
     return 0
 
